@@ -2302,3 +2302,12 @@ body.page-enterprise-demo section {
         padding: var(--spacing-s) var(--spacing-m);
     }
 }
+
+/* Hidden field that only bots fill in (demo request form). */
+.enterprise-hp {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}

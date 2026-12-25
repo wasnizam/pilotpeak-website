@@ -269,57 +269,74 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// Enterprise demo request form (mailto — no server)
+// Enterprise demo request form: sends the request to PilotPeak Console, where
+// it lands in the sales pipeline. Falls back to the visitor's email app if the
+// Console cannot be reached.
 document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('enterprise-demo-form');
     const status = document.getElementById('enterprise-form-status');
     if (!form) return;
+    const button = form.querySelector('button[type="submit"]');
 
-    form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const data = new FormData(form);
-        const name = (data.get('name') || '').toString().trim();
-        const email = (data.get('email') || '').toString().trim();
-        const company = (data.get('company') || '').toString().trim();
-        const fleet = (data.get('fleet') || '').toString().trim();
-        const message = (data.get('message') || '').toString().trim();
-
+    function mailtoFallback(fields) {
         const to = (form.dataset.mailto || 'hello@pilotpeak.app').trim();
-        if (!to) {
-            if (status) {
-                status.textContent = 'Demo inbox is not configured. Please contact us from the home page.';
-            }
-            return;
-        }
-
-        const subject = `Enterprise demo request - ${company}`;
+        const subject = `Enterprise demo request - ${fields.company}`;
         const body = [
             'New enterprise demo request (PilotPeak Ops)',
             '',
-            `Name: ${name}`,
-            `Work email: ${email}`,
-            `Company / operator: ${company}`,
-            `Fleet size: ${fleet}`,
+            `Name: ${fields.name}`,
+            `Work email: ${fields.email}`,
+            `Company / operator: ${fields.company}`,
+            `Fleet size: ${fields.fleet}`,
             '',
             'What they are evaluating:',
-            message || '—',
+            fields.message || '—',
         ].join('\n');
+        window.location.href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.slice(0, 1500))}`;
+    }
 
-        const href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-
-        if (href.length > 2000) {
-            if (status) {
-                status.textContent = 'Message is too long for email link. Shorten the notes field and try again.';
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const data = new FormData(form);
+        const fields = {
+            name: (data.get('name') || '').toString().trim(),
+            email: (data.get('email') || '').toString().trim(),
+            company: (data.get('company') || '').toString().trim(),
+            fleet: (data.get('fleet') || '').toString().trim(),
+            message: (data.get('message') || '').toString().trim(),
+            website: (data.get('website') || '').toString().trim(),
+        };
+        if (status) status.textContent = '';
+        if (button) {
+            button.disabled = true;
+            button.dataset.label = button.dataset.label || button.textContent;
+            button.textContent = 'Sending…';
+        }
+        try {
+            const endpoint = form.dataset.endpoint || 'https://console.pilotpeak.app/api/demo-request';
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(fields),
+            });
+            const out = await res.json().catch(() => ({}));
+            if (res.ok) {
+                form.reset();
+                showEnterpriseSuccess();
+                return;
             }
-            return;
+            if (status) status.textContent = out.error || 'Could not send your request. Please try again.';
+            if (res.status >= 500) mailtoFallback(fields);
+        } catch (err) {
+            // Network or blocked request: let the visitor send it by email instead.
+            if (status) status.textContent = 'Could not reach our server, so your email app will open with the request instead.';
+            mailtoFallback(fields);
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = button.dataset.label || 'Submit Request';
+            }
         }
-
-        window.location.href = href;
-        form.reset();
-        if (status) {
-            status.textContent = '';
-        }
-        showEnterpriseSuccess();
     });
 });
 
